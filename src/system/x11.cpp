@@ -23,6 +23,7 @@ void click() { // left button right now
 
 void hotkeyToggle() {
     clicking = !clicking;
+    std::cout << "Is it clicking right now? " << (clicking ? "yeah" : "no") << std::endl;
 }
 
 void initKeyboard () { // register key with Xorg server

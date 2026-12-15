@@ -4,6 +4,7 @@
 
 #include <linux/input-event-codes.h>
 #include <glib.h>
+#include <iostream>
 
 const char* appID = "echen0719.autoxd";
 
@@ -36,6 +37,7 @@ gboolean clickingTimer(gpointer data) {
 void hotkeyToggle(XdpGlobalShortcutsSession* source, gchar* id, guint64 timestamp, GVariant* options, gpointer data) {
     if (g_strcmp0(id, "toggle") == 0) { // checks if string given equals toggle
         clicking = !clicking;
+        g_print("Is it clicking right now? %s\n", clicking ? "yeah" : "no");
     }
 }
 

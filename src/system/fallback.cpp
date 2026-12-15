@@ -7,6 +7,7 @@
 #include <fcntl.h> // posix create/open a file
 #include <unistd.h>
 #include <string.h>
+#include <iostream>
 
 bool clicking = false;
 int interval = 1;
@@ -24,6 +25,7 @@ bool sendEvent(int mouse, int type, int code, int value) {
 void hotkeyToggle(input_event ev) {
     if (ev.type == EV_KEY && ev.code == KEY_F6 && ev.value == 1) {
         clicking = !clicking;
+        std::cout << "Is it clicking right now? " << (clicking ? "yeah" : "no") << std::endl;
     }
 }
 
@@ -43,8 +45,14 @@ int initMouse() {
     }
 
     // basic mouse events
-    ioctl(moose, UI_SET_EVBIT, EV_KEY);
-    ioctl(moose, UI_SET_KEYBIT, BTN_LEFT);
+    if (ioctl(moose, UI_SET_EVBIT, EV_KEY) < 0) {
+        std::cout << "Something wrong with mouse event" << std::endl;
+        return -1;
+    }
+    if (ioctl(moose, UI_SET_KEYBIT, BTN_LEFT) < 0) {
+        std::cout << "Something wrong with mouse left click" << std::endl;
+        return -1;
+    }
 
     uinput_setup setup{};
     setup.id.bustype = BUS_USB;
@@ -68,14 +76,32 @@ int initKeyboard() { // should check every keyboard for hotkey
 
 int main() {
     int mouse = initMouse();
+    int keyboard = initKeyboard();
 
-    if (mouse < 0) {
+    if (mouse < 0 || keyboard < 0) {
         return 1;
     }
 
-    for (int i = 0; i < 1000; i++) {
-        click(mouse);
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    input_event keyboardEV{};
+
+    while (true) {
+        while (read(keyboard, &keyboardEV, sizeof(keyboardEV)) == sizeof(keyboardEV)) {
+            hotkeyToggle(keyboardEV);
+        }
+
+        if (clicking) {
+            click(mouse);
+            std::this_thread::sleep_for(std::chrono::milliseconds(interval));
+        }
+        else {
+            std::this_thread::sleep_for(std::chrono::microseconds(100)); // so to not spam CPU
+        }
     }
+
+    // after done
+    ioctl(mouse, UI_DEV_DESTROY);
+    close(mouse);
+    close(keyboard);
+
     return 0;
 }
