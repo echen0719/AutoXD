@@ -1,10 +1,12 @@
 // these are kernel based...so root
 #include <chrono>
 #include <linux/input.h>
+#include <linux/input-event-codes.h>
 #include <linux/uinput.h>
 #include <libudev.h>
 
 #include <fcntl.h> // posix create/open a file
+#include <dirent.h> // directory things
 #include <unistd.h>
 #include <string.h>
 #include <iostream>
@@ -47,10 +49,12 @@ int initMouse() {
     // basic mouse events
     if (ioctl(moose, UI_SET_EVBIT, EV_KEY) < 0) {
         std::cout << "Something wrong with mouse event" << std::endl;
+        close(moose);
         return -1;
     }
     if (ioctl(moose, UI_SET_KEYBIT, BTN_LEFT) < 0) {
         std::cout << "Something wrong with mouse left click" << std::endl;
+        close(moose);
         return -1;
     }
 
@@ -61,15 +65,52 @@ int initMouse() {
     strcpy(setup.name, "Big Moosey");
 
     if (ioctl(moose, UI_DEV_SETUP, &setup) < 0 || ioctl(moose, UI_DEV_CREATE) < 0) {
+        close(moose);
         return -1;
     }
 
     return moose;
 }
 
+// check if key is part of bit array
+bool hasKey(unsigned long* keys, int key) {
+    int bits = 8 * sizeof(unsigned long);
+    return keys[key / bits] & (1UL << (key % bits)); // This returns if the bit corresponding to the key is in index of (key // bits)
+}
+
 int initKeyboard() { // should check every keyboard for hotkey
-    int keyboard = open("/dev/input/event0", O_RDONLY | O_NONBLOCK); // async read
-    return keyboard;
+    DIR* directory = opendir("/dev/input");
+    if (!directory) return -1;
+
+    dirent* entry;
+    while ((entry = readdir(directory)) != nullptr) {
+        if (strncmp(entry -> d_name, "event", 5) != 0) continue; // find entries with "event" in file name
+
+        char path[PATH_MAX]; // string
+        snprintf(path, sizeof(path), "/dev/input/%s", entry -> d_name);
+
+        int keyboard = open(path, O_RDONLY | O_NONBLOCK); // async read
+        if (keyboard < 0) continue;
+
+        unsigned long keys[(KEY_MAX / (8 * sizeof(unsigned long))) + 1]{}; // array to find valid keys
+
+        // run checks
+        if (ioctl(keyboard, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0) {
+            close(keyboard); // to not leak
+            continue;
+        }
+
+        if (!hasKey(keys, KEY_F6)) {
+            close(keyboard);
+            continue;
+        }
+
+        closedir(directory);
+        return keyboard;
+    }
+
+    closedir(directory);
+    return -1;
 }
 
 #include <thread>
